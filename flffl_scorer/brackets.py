@@ -382,6 +382,11 @@ def _fmt_score(s: float | None) -> str:
     return "" if s is None else f"{s:g}"
 
 
+def seeded_name(team: Team) -> str:
+    """The team's name with its seed after it, as the commissioner asked: "Texas Pokes (1)"."""
+    return f"{team.name} ({team.seed})"
+
+
 class _Svg:
     def __init__(self):
         self.parts: list[str] = []
@@ -395,15 +400,15 @@ class _Svg:
                           f'{html.escape(s)}</text>')
 
     def team_line(self, x, y, w, team: Team | None, score: float | None, won: bool | None):
-        """A horizontal line with the team's seed and name above it and its
-        score at the right end."""
+        """A horizontal line with the team's name and seed, "Texas Pokes (1)",
+        above it and its score at the right end."""
         self.line(x, y, x + w, y)
         if team is None:
             return
         score_s = _fmt_score(score)
         name_cls = "nm" + (" win" if won else " lost" if won is False else "")
-        self.text(x + 2, y - 2.5, str(team.seed), "sd")
-        self.text(x + 13, y - 2.5, team.name, name_cls, fit=w - 15 - (6 * len(score_s) + 4 if score_s else 0))
+        self.text(x + 2, y - 2.5, seeded_name(team), name_cls,
+                  fit=w - 4 - (6 * len(score_s) + 4 if score_s else 0))
         if score_s:
             self.text(x + w - 2, y - 2.5, score_s, "sc" + (" win" if won else ""), anchor="end")
 
@@ -470,8 +475,7 @@ def render_bowl_svg(bowl: Bowl, year: int, subtitle: str) -> str:
     for i, t in enumerate(bowl.seeds):
         ry = ty + 26 + i * 15
         svg.line(tx, ry + 3.5, tx + tw, ry + 3.5, "rule")
-        svg.text(tx + 2, ry, str(t.seed), "sd")
-        svg.text(tx + 16, ry, t.name, "nm", fit=tw - 52)
+        svg.text(tx + 2, ry, seeded_name(t), "nm", fit=tw - 38)
         svg.text(tx + tw - 2, ry, f"#{t.rank}", "sd", anchor="end")
 
     return (f'<svg class="page" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg">'
