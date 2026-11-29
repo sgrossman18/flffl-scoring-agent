@@ -108,3 +108,7 @@ BOWLS: dict[str, str] = {
 # The four playoff weeks are this one and the next three.
 PLAYOFF_FIRST_WEEK = 12
 BRACKETS_DIR = "brackets"
+# The league banner shown in each bracket page's header. Downloaded on each
+# live run and kept at BANNER_PATH so --snapshot runs can use it too.
+BANNER_URL = f"{FLFFL_BASE_URL}/images/920_banner.jpg"
+BANNER_PATH = "brackets/banner.jpg"

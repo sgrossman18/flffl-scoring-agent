@@ -387,6 +387,18 @@ def seeded_name(team: Team) -> str:
     return f"{team.name} ({team.seed})"
 
 
+# Each bowl's accent color (strong, soft tint). The palette follows flffl.com's
+# own: grass green, football brown and lake blue, with gold for the top bowl.
+BOWL_COLORS: dict[str, tuple[str, str]] = {
+    "Fingerlakes": ("#b8860b", "#fbf1d6"),
+    "Cayuga": ("#194b8c", "#e1eaf6"),
+    "Seneca": ("#00697c", "#ddf0f3"),
+    "Keuka": ("#990100", "#f8e1e0"),
+    "Canandaigua": ("#5e4420", "#f1e9dc"),
+}
+_DEFAULT_COLORS = ("#374b18", "#e8eedd")
+
+
 class _Svg:
     def __init__(self):
         self.parts: list[str] = []
@@ -394,51 +406,89 @@ class _Svg:
     def line(self, x1, y1, x2, y2, cls="ln"):
         self.parts.append(f'<line class="{cls}" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}"/>')
 
+    def rect(self, x, y, w, h, cls, rx=2.5):
+        self.parts.append(f'<rect class="{cls}" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}"/>')
+
+    def raw(self, s: str):
+        self.parts.append(s)
+
     def text(self, x, y, s, cls, anchor="start", fit: float | None = None):
         fit_attr = f' data-fit="{fit:.1f}"' if fit else ""
         self.parts.append(f'<text class="{cls}" x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}"{fit_attr}>'
                           f'{html.escape(s)}</text>')
 
-    def team_line(self, x, y, w, team: Team | None, score: float | None, won: bool | None):
-        """A horizontal line with the team's name and seed, "Texas Pokes (1)",
-        above it and its score at the right end."""
-        self.line(x, y, x + w, y)
+    def team_slot(self, x, y, w, h, team: Team | None, score: float | None, won: bool | None,
+                  champion: bool = False):
+        """A box `h` tall centred on y holding the team's name and seed,
+        "TEXAS POKES (1)", with its score at the right end. Winners get the
+        bowl's tint and an accent stripe; losers are greyed."""
+        top = y - h / 2
         if team is None:
+            self.rect(x, top, w, h, "slot empty" + (" champ" if champion else ""))
             return
+        state = " champ" if champion else " win" if won else " lost" if won is False else ""
+        self.rect(x, top, w, h, "slot" + state)
+        if won or champion:
+            self.rect(x, top, 3, h, "stripe", rx=1)
         score_s = _fmt_score(score)
-        name_cls = "nm" + (" win" if won else " lost" if won is False else "")
-        self.text(x + 2, y - 2.5, seeded_name(team), name_cls,
-                  fit=w - 4 - (6 * len(score_s) + 4 if score_s else 0))
+        name_cls = "nm" + state
+        base = y + (3.4 if champion else 3)
+        self.text(x + 6, base, seeded_name(team), name_cls,
+                  fit=w - 9 - (6 * len(score_s) + 6 if score_s else 0))
         if score_s:
-            self.text(x + w - 2, y - 2.5, score_s, "sc" + (" win" if won else ""), anchor="end")
+            self.text(x + w - 4, y + 3, score_s, "sc" + (" win" if won else ""), anchor="end")
+
+
+def _trophy(x: float, y: float, s: float = 1.0) -> str:
+    """A small gold trophy, top-left at (x, y), about 22x26 at s=1."""
+    return (f'<g transform="translate({x:.1f},{y:.1f}) scale({s})" class="trophy">'
+            '<path d="M5 1h12v7a6 6 0 0 1-12 0z"/>'
+            '<path d="M5 3H1.5v2.5A4 4 0 0 0 5.5 10M17 3h3.5v2.5A4 4 0 0 1 16.5 10" class="handles"/>'
+            '<rect x="9.5" y="13.5" width="3" height="5"/>'
+            '<rect x="6" y="18.5" width="10" height="3" rx="1"/>'
+            '<rect x="4.5" y="21.5" width="13" height="3" rx="1"/></g>')
 
 
 def draw_group(svg: _Svg, group: Group, x: float, y: float, col_w: float, gap: float,
                week_labels: bool = True) -> tuple[float, float]:
     """Draw `group` as a left-to-right tree with its top-left corner at (x, y):
     one column per round plus a final column for the place winner. `gap` is
-    the vertical distance between first-round lines. Returns (width, height)."""
+    the vertical distance between first-round slots. Returns (width, height)."""
     header_h = 13
+    champ = group.first_place == 1
     svg.text(x, y + 9, _place_label(group), "gh")
+    svg.rect(x, y + 12, 26, 2, "bar", rx=1)
     top = y + header_h + (22 if week_labels else 12)
+    h = min(15, gap - 4)
+    sw = col_w - 12                         # slot width; the rest holds connectors
     ys = [top + i * gap for i in range(group.size)]
     for k, games in enumerate(group.rounds):
         cx = x + k * col_w
         if week_labels:
-            svg.text(cx + 2, top - 13, f"Week {games[0].week}", "wk")
+            svg.text(cx + 1, top - h / 2 - 6, f"WEEK {games[0].week}", "wk")
         next_ys = []
         for j, g in enumerate(games):
             ya, yb = ys[2 * j], ys[2 * j + 1]
             decided = g.winner is not None
-            svg.team_line(cx, ya, col_w, g.a, g.score_a, (g.winner is g.a) if decided else None)
-            svg.team_line(cx, yb, col_w, g.b, g.score_b, (g.winner is g.b) if decided else None)
-            svg.line(cx + col_w, ya, cx + col_w, yb)
-            next_ys.append((ya + yb) / 2)
+            svg.team_slot(cx, ya, sw, h, g.a, g.score_a, (g.winner is g.a) if decided else None)
+            svg.team_slot(cx, yb, sw, h, g.b, g.score_b, (g.winner is g.b) if decided else None)
+            jx = cx + sw + 6
+            mid = (ya + yb) / 2
+            svg.line(cx + sw, ya, jx, ya)
+            svg.line(cx + sw, yb, jx, yb)
+            svg.line(jx, ya, jx, yb)
+            svg.line(jx, mid, cx + col_w, mid)
+            next_ys.append(mid)
         ys = next_ys
     fx = x + len(group.rounds) * col_w
-    svg.team_line(fx, ys[0], col_w, group.place_winner, None, None)
-    label = "CHAMPION" if group.first_place == 1 else ordinal(group.first_place)
-    svg.text(fx + 2, ys[0] + 9, label, "pl")
+    if champ:
+        ch = h + 6
+        svg.team_slot(fx, ys[0], sw + 10, ch, group.place_winner, None, None, champion=True)
+        svg.raw(_trophy(fx + (sw + 10) / 2 - 15, ys[0] - ch / 2 - 33, 1.3))
+        svg.text(fx + (sw + 10) / 2, ys[0] + ch / 2 + 12, "CHAMPION", "pl champ", anchor="middle")
+    else:
+        svg.team_slot(fx, ys[0], sw, h, group.place_winner, None, None)
+        svg.text(fx + 2, ys[0] + h / 2 + 8, ordinal(group.first_place).upper(), "pl")
     width = (len(group.rounds) + 1) * col_w
     height = (top - y) + (group.size - 1) * gap + 10
     return width, height
@@ -448,68 +498,113 @@ def _groups_by_place(bowl: Bowl) -> dict[int, Group]:
     return {g.first_place: g for g in bowl.root.all_groups() if g.size >= 2}
 
 
-def render_bowl_svg(bowl: Bowl, year: int, subtitle: str) -> str:
+def render_bowl_svg(bowl: Bowl, year: int, subtitle: str, banner_uri: str | None = None) -> str:
     W, H = 1000, 740
+    acc, soft = BOWL_COLORS.get(bowl.key, _DEFAULT_COLORS)
     svg = _Svg()
-    svg.text(W / 2 - 70, 16, f"FLFFL {year}", "t1", anchor="middle")
-    svg.text(W / 2 - 70, 34, bowl.title, "t2", anchor="middle")
+
+    # Header band: the league banner on the left, the titles on the right.
+    band_h = 56
+    svg.raw('<defs><linearGradient id="band" x1="0" x2="1" y1="0" y2="0">'
+            '<stop offset="0" stop-color="#16260b"/><stop offset="0.55" stop-color="#2c3f14"/>'
+            '<stop offset="1" stop-color="#4a3418"/></linearGradient>'
+            '<clipPath id="bandclip"><rect x="0" y="0" width="1000" height="56" rx="6"/></clipPath></defs>')
+    svg.rect(0, 0, W, band_h, "band", rx=6)
+    tx = W / 2
+    if banner_uri:
+        bw = band_h * 920 / 216
+        svg.raw(f'<image href="{banner_uri}" x="0" y="0" width="{bw:.1f}" height="{band_h}" '
+                f'preserveAspectRatio="xMidYMid slice" clip-path="url(#bandclip)"/>')
+        tx = bw + (W - bw) / 2
+    svg.rect(0, band_h - 4, W, 4, "accent", rx=0)
+    svg.text(tx, 19, f"FLFFL {year} PLAYOFFS", "t1", anchor="middle")
+    svg.text(tx, 37, bowl.title, "t2", anchor="middle")
     if subtitle:
-        svg.text(W / 2 - 70, 47, subtitle, "t3", anchor="middle")
+        svg.text(tx, 48, subtitle, "t3", anchor="middle")
 
     g = _groups_by_place(bowl)
     # Championship tree and the 3rd-place game beside its final.
-    draw_group(svg, g[1], 0, 58, 140, 21)
-    draw_group(svg, g[3], 700, 350, 125, 21, week_labels=False)
+    draw_group(svg, g[1], 0, 66, 140, 21)
+    draw_group(svg, g[3], 700, 345, 125, 21, week_labels=False)
     # Lower half: the other places, smaller.
-    lower = 455
+    lower = 440
+    svg.line(0, lower - 10, 680, lower - 10, "divider")
     draw_group(svg, g[9], 0, lower, 130, 18)
-    draw_group(svg, g[13], 0, lower + 175, 120, 18)
-    draw_group(svg, g[11], 385, lower + 175, 120, 18, week_labels=False)
-    draw_group(svg, g[15], 385, lower + 235, 120, 18, week_labels=False)
+    draw_group(svg, g[13], 0, lower + 174, 120, 18)
+    draw_group(svg, g[11], 385, lower + 174, 120, 18, week_labels=False)
+    draw_group(svg, g[15], 385, lower + 229, 120, 18, week_labels=False)
     draw_group(svg, g[5], 560, lower, 135, 18)
     draw_group(svg, g[7], 560, lower + 100, 125, 18, week_labels=False)
 
     # Seeds table, top right.
-    tx, ty, tw = W - 175, 58, 175
-    svg.text(tx, ty + 9, "Seeds", "gh")
+    tx, ty, tw = W - 175, 66, 175
+    svg.rect(tx, ty, tw, 17, "thead", rx=3)
+    svg.text(tx + 7, ty + 12, "SEEDS", "th")
+    svg.text(tx + tw - 6, ty + 12, "OVERALL", "th small", anchor="end")
     for i, t in enumerate(bowl.seeds):
-        ry = ty + 26 + i * 15
-        svg.line(tx, ry + 3.5, tx + tw, ry + 3.5, "rule")
-        svg.text(tx + 2, ry, seeded_name(t), "nm", fit=tw - 38)
-        svg.text(tx + tw - 2, ry, f"#{t.rank}", "sd", anchor="end")
+        ry = ty + 17 + i * 15
+        svg.rect(tx, ry, tw, 15, "row" + (" alt" if i % 2 else ""), rx=0)
+        svg.text(tx + 7, ry + 10.5, seeded_name(t), "nm", fit=tw - 44)
+        svg.text(tx + tw - 6, ry + 10.5, f"#{t.rank}", "sd", anchor="end")
+    svg.rect(tx, ty, tw, 17 + 16 * 15, "tframe", rx=3)
 
-    return (f'<svg class="page" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg">'
-            + "".join(svg.parts) + "</svg>")
+    svg.text(W, H - 2, "flffl.com", "foot", anchor="end")
+    return (f'<svg class="page" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" '
+            f'style="--acc:{acc};--soft:{soft}">' + "".join(svg.parts) + "</svg>")
 
 
 _CSS = """
 @page { size: letter landscape; margin: 0.35in; }
 html, body { margin: 0; padding: 0; }
-body { font-family: Helvetica, Arial, sans-serif; }
+body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
 svg.page { width: 10.3in; height: 7.6in; display: block; page-break-after: always; }
 svg.page:last-child { page-break-after: auto; }
-.ln { stroke: #222; stroke-width: 0.9; }
-.rule { stroke: #ccc; stroke-width: 0.6; }
-text { fill: #111; }
-.t1 { font-size: 15px; font-weight: 700; }
-.t2 { font-size: 13px; font-weight: 700; letter-spacing: 0.3px; }
-.t3 { font-size: 8.5px; fill: #666; }
-.gh { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; fill: #444; }
-.wk { font-size: 7.5px; fill: #888; }
+text { fill: #1b1b1b; }
+.band { fill: url(#band); }
+.accent, .bar, .stripe, .thead { fill: var(--acc); }
+.t1 { font-size: 11px; font-weight: 700; letter-spacing: 3px; fill: #e9d48a; }
+.t2 { font-size: 16px; font-weight: 800; letter-spacing: 0.6px; fill: #fff; }
+.t3 { font-size: 7.5px; fill: #c9cfbf; }
+.gh { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; fill: var(--acc); }
+.wk { font-size: 7px; font-weight: 700; letter-spacing: 1px; fill: #8a8f84; }
+.ln { stroke: var(--acc); stroke-width: 1; fill: none; opacity: 0.75; }
+.divider { stroke: #d9dcd3; stroke-width: 0.8; stroke-dasharray: 3 3; }
+.slot { fill: #f3f4f0; stroke: #d3d6cc; stroke-width: 0.6; }
+.slot.win { fill: var(--soft); stroke: var(--acc); stroke-width: 0.8; }
+.slot.lost { fill: #fafaf8; stroke: #e2e3de; }
+.slot.empty { fill: #fff; stroke: #c9ccc2; stroke-dasharray: 2.5 2; }
+.slot.champ { fill: #fff6d8; stroke: #b8860b; stroke-width: 1.4; }
+.slot.champ.empty { fill: #fffbea; stroke: #d4b04a; stroke-dasharray: 3 2; }
+.nm { font-size: 8.5px; font-weight: 700; }
+.nm.lost { fill: #9a9d95; font-weight: 400; }
+.nm.champ { font-size: 10px; font-weight: 800; fill: #5a3d00; }
+.sc { font-size: 8px; fill: #6d7066; }
+.sc.win { fill: #111; font-weight: 800; }
+.pl { font-size: 7px; font-weight: 800; letter-spacing: 1px; fill: var(--acc); }
+.pl.champ { font-size: 9px; letter-spacing: 2.5px; fill: #b8860b; }
+.trophy path, .trophy rect { fill: #d4a017; stroke: #8a6508; stroke-width: 0.6; }
+.trophy .handles { fill: none; stroke: #b8860b; stroke-width: 1.6; }
+.th { font-size: 9px; font-weight: 800; letter-spacing: 1.2px; fill: #fff; }
+.th.small { font-size: 6.5px; font-weight: 600; opacity: 0.85; }
+.row { fill: #fff; }
+.row.alt { fill: var(--soft); }
+.tframe { fill: none; stroke: var(--acc); stroke-width: 0.8; }
 .sd { font-size: 7.5px; fill: #888; }
-.nm { font-size: 8.5px; font-weight: 600; }
-.nm.lost { fill: #888; font-weight: 400; }
-.sc { font-size: 8px; fill: #555; }
-.sc.win { fill: #111; font-weight: 700; }
-.pl { font-size: 7.5px; font-weight: 700; fill: #444; }
+.foot { font-size: 7px; fill: #aaa; letter-spacing: 1px; }
 """
 
-# Shrink any name wider than its line (data-fit, in px) so it never runs into
-# the score or the next column.
+# Fit any name wider than its slot (data-fit, in px) so it never runs into the
+# score or the next column: a smaller font first, then condensed letters.
 _FIT_JS = """
 () => {
   for (const t of document.querySelectorAll('text[data-fit]')) {
     const max = parseFloat(t.dataset.fit);
+    const len = t.getComputedTextLength();
+    if (len > max) {
+      // Shrink the font first (to no less than 80%), then condense what's left.
+      const size = parseFloat(getComputedStyle(t).fontSize);
+      t.style.fontSize = (size * Math.max(0.8, max / len)) + 'px';
+    }
     if (t.getComputedTextLength() > max) {
       t.setAttribute('textLength', max);
       t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
@@ -519,14 +614,24 @@ _FIT_JS = """
 """
 
 
-def render_html(bowls: list[Bowl], year: int, subtitle: str) -> str:
-    pages = "".join(render_bowl_svg(b, year, subtitle) for b in bowls)
+def banner_data_uri(path: str) -> str | None:
+    """The league banner saved by make_brackets.py, as a data: URI, or None."""
+    import base64, os
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
+
+
+def render_html(bowls: list[Bowl], year: int, subtitle: str, banner_uri: str | None = None) -> str:
+    pages = "".join(render_bowl_svg(b, year, subtitle, banner_uri) for b in bowls)
     return f"<!doctype html><html><head><meta charset='utf-8'><style>{_CSS}</style></head><body>{pages}</body></html>"
 
 
-def write_pdf(page, bowls: list[Bowl], year: int, subtitle: str, pdf_path: str, html_path: str | None = None) -> None:
+def write_pdf(page, bowls: list[Bowl], year: int, subtitle: str, pdf_path: str, html_path: str | None = None,
+              banner_uri: str | None = None) -> None:
     """Render the bowls (one landscape letter page each) with a Playwright page."""
-    doc = render_html(bowls, year, subtitle)
+    doc = render_html(bowls, year, subtitle, banner_uri)
     page.set_content(doc)
     page.evaluate(_FIT_JS)
     if html_path:
