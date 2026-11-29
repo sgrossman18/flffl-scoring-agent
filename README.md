@@ -566,7 +566,8 @@ only changes when you run this: nothing runs it on a schedule.
 - **Seeds** come from the Rankings (Playoff Seeds) page (`rankings.php`, which
   needs the `.env` login). Each team goes to the bowl in that page's Bowl
   column (16 consecutive ranks per bowl, checked) and is seeded 1-16 within
-  it. Team names are printed as the site shows them, in capitals.
+  it. Team names are printed as the site shows them, in capitals, with the
+  seed after the name everywhere, e.g. `TEXAS POKES (1)`.
 - **Format** is the 2025 one: a fixed bracket with no reseeding, week 12
   pairing 1v16, 8v9, 4v13, 5v12, 3v14, 6v11, 7v10, 2v15 top to bottom.
   Every game's loser drops into the group playing for the places just below,

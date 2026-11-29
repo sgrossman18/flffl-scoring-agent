@@ -124,8 +124,8 @@ def main() -> int:
                     sa = "" if g.score_a is None else f"{g.score_a:g}"
                     sb = "" if g.score_b is None else f"{g.score_b:g}"
                     mark = "" if g.winner is None else f"  -> {g.winner.name}"
-                    print(f"  wk{g.week} ({g.a.seed:>2}) {g.a.name:<30} {sa:>5} vs {sb:<5} "
-                          f"({g.b.seed:>2}) {g.b.name}{mark}")
+                    print(f"  wk{g.week} {brackets.seeded_name(g.a):<35} {sa:>5} vs {sb:<5} "
+                          f"{brackets.seeded_name(g.b)}{mark}")
     print(f"\n{subtitle}")
     if problems:
         print(f"\nWARNING: {len(problems)} bracket game(s) don't match flffl.com's pairings:")
