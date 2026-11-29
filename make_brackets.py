@@ -36,8 +36,20 @@ def read_site(page, username: str, password: str) -> dict:
     page.wait_for_load_state("networkidle")
     rankings = brackets.read_rankings(page)
     matchups = brackets.read_matchups(page, PLAYOFF_WEEKS)
+    save_banner(page)
     return {"read_at": datetime.now(tz=config.schedule_now().tzinfo).isoformat(timespec="minutes"),
             "rankings": rankings, "matchups": {str(w): g for w, g in matchups.items()}}
+
+
+def save_banner(page) -> None:
+    """Download the league banner for the page headers; keep the old copy on failure."""
+    try:
+        resp = page.request.get(config.BANNER_URL)
+        if resp.ok:
+            with open(config.BANNER_PATH, "wb") as f:
+                f.write(resp.body())
+    except Exception as e:  # the brackets still render without it
+        print(f"Couldn't download the league banner: {e}", file=sys.stderr)
 
 
 def main() -> int:
@@ -107,7 +119,8 @@ def main() -> int:
                 subtitle += f". {score_note}"
 
             html_path = os.path.splitext(out)[0] + ".html"
-            brackets.write_pdf(page, bowls, config.SEASON_YEAR, subtitle, out, html_path)
+            brackets.write_pdf(page, bowls, config.SEASON_YEAR, subtitle, out, html_path,
+                               banner_uri=brackets.banner_data_uri(config.BANNER_PATH))
         finally:
             browser.close()
 

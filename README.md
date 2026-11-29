@@ -568,6 +568,12 @@ only changes when you run this: nothing runs it on a schedule.
   column (16 consecutive ranks per bowl, checked) and is seeded 1-16 within
   it. Team names are printed as the site shows them, in capitals, with the
   seed after the name everywhere, e.g. `TEXAS POKES (1)`.
+- **Look:** each page has a header band with the league banner (downloaded
+  from flffl.com on every live run and kept at `brackets/banner.jpg`, so
+  `--snapshot` runs use it too; without it the band is plain green). Each
+  bowl has its own accent color (`BOWL_COLORS` in `flffl_scorer/brackets.py`).
+  Winners are shaded in that color, losers greyed, and the champion gets a
+  gold box and trophy.
 - **Format** is the 2025 one: a fixed bracket with no reseeding, week 12
   pairing 1v16, 8v9, 4v13, 5v12, 3v14, 6v11, 7v10, 2v15 top to bottom.
   Every game's loser drops into the group playing for the places just below,
