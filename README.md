@@ -544,6 +544,22 @@ in `stats.py`/`name_match.py`:
    item 8's description of the yardage check, which now compares against
    passing yards for catches.
 
+18. **A kickoff fumble returned for a TD by the kicking team was a "Spec TD"
+   (fixed week 12).** WAS at ARI: Duvernay fumbled the kickoff return, WAS's
+   J.Magee recovered it and ran 24 yards for a touchdown. Every TD on a
+   kickoff or punt was treated as a return TD (Spec TD), but a *return* TD is
+   scored by the receiving team; here the kicking team's coverage unit scored,
+   which is a defensive TD. `stats._is_return_td` now requires the scorer to
+   be the receiving team (the offense on kickoffs, the defense on punts in
+   nflverse's convention). A kicking-team TD counts as **Def TD**; on punts the
+   punting team is `posteam`, so the old `defteam`-only Def TD check would have
+   missed it, and it's no longer flagged as an unaccounted touchdown. The
+   opposing team's "-Pick/Fum 6" is unchanged (it counted either way). Compared
+   old vs. new on all 358 team-games so far: only WAS week 12 changes (Def TD
+   0 -> 1, Spec TD 1 -> 0, nothing else). Those two boxes were corrected by
+   hand on the live form. Merging this changes the code fingerprint, so the
+   next run would re-fill every filled team once for the current week.
+
 If you're ever unsure whether a past week's numbers are trustworthy,
 cross-check a player or two against nfl.com's box score (Game Center →
 STATS tab) the way this was caught.

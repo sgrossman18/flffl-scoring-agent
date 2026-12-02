@@ -115,15 +115,32 @@ def _is_2pt_success(row: dict) -> bool:
     return row.get("two_point_attempt") == "1" and row.get("two_point_conv_result") == "success"
 
 
+def _is_return_td(row: dict, team: str) -> bool:
+    """True when `team` scored a punt/kickoff RETURN TD: the *receiving* team
+    ran the kick back. A TD by the kicking/punting team (a fumble forced on the
+    return and recovered and run in by the coverage unit - WAS, week 12, a
+    24-yard kickoff fumble return) is a defensive TD, not a return TD.
+
+    nflverse lists the receiving team as posteam on kickoffs but as defteam on
+    punts, so "receiving team" is judged accordingly.
+    """
+    if row.get("touchdown") != "1" or row.get("td_team") != team:
+        return False
+    play_type = row.get("play_type")
+    if play_type == "kickoff":
+        return row.get("posteam") == team
+    if play_type == "punt":
+        return row.get("defteam") == team
+    return False
+
+
 def _return_td_player(row: dict, team: str) -> str | None:
     """The player who scored a punt/kickoff return TD for `team` on this play,
     or None. Plays where the ball changed hands on a fumble are skipped: the
     returner column can name the fumbler rather than the scorer there, so
     those stay as flagged weird plays instead of guessing who scored.
     """
-    if row.get("play_type") not in ("kickoff", "punt"):
-        return None
-    if row.get("touchdown") != "1" or row.get("td_team") != team:
+    if not _is_return_td(row, team):
         return None
     if row.get("fumble_recovery_1_player_name"):
         return None
@@ -402,13 +419,20 @@ def defense_stats(rows: list[dict], team: str) -> dict:
         # posteam on kickoffs (so the returning team is not defteam there) but
         # as defteam on punts. Keying on defteam missed every kickoff return
         # TD (LV's Laube, week 8).
-        is_return_td = (
-            row.get("touchdown") == "1"
-            and row.get("td_team") == team
-            and row.get("play_type") in ("kickoff", "punt")
-        )
+        is_return_td = _is_return_td(row, team)
         if is_return_td:
             stats["spec_td"] += 1
+        # A TD by the kicking team on a kick play (a fumble recovered and
+        # returned by the coverage unit) is a Def TD. On kickoffs the kicking
+        # team is defteam, so the defteam branch below already counts it; on
+        # punts it is posteam, which that branch never sees.
+        if (
+            row.get("play_type") == "punt"
+            and row.get("touchdown") == "1"
+            and row.get("td_team") == team
+            and posteam == team
+        ):
+            stats["def_td"] += 1
 
         if defteam == team:
             if row.get("sack") == "1":
@@ -497,6 +521,8 @@ def find_unaccounted_touchdowns(rows: list[dict], team: str) -> list[dict]:
             continue  # normal rushing TD — rusher row handles it
         if row.get("defteam") == team and row.get("touchdown") == "1":
             continue  # defensive/ST TD — Def TD or Spec TD field handles it
+        if row.get("play_type") in ("kickoff", "punt") and not _is_return_td(row, team):
+            continue  # kicking team's fumble-recovery TD - counted as a Def TD
         if _return_td_player(row, team):
             continue  # individual return TD — entered as a Rushing TD; see find_return_tds
 
