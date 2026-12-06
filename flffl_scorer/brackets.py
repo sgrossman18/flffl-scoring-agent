@@ -402,6 +402,7 @@ _DEFAULT_COLORS = ("#374b18", "#e8eedd")
 class _Svg:
     def __init__(self):
         self.parts: list[str] = []
+        self.tiebreaks = 0          # games on this page decided by tiebreaker
 
     def line(self, x1, y1, x2, y2, cls="ln"):
         self.parts.append(f'<line class="{cls}" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}"/>')
@@ -418,10 +419,11 @@ class _Svg:
                           f'{html.escape(s)}</text>')
 
     def team_slot(self, x, y, w, h, team: Team | None, score: float | None, won: bool | None,
-                  champion: bool = False):
+                  champion: bool = False, tiebreak: bool = False):
         """A box `h` tall centred on y holding the team's name and seed,
         "TEXAS POKES (1)", with its score at the right end. Winners get the
-        bowl's tint and an accent stripe; losers are greyed."""
+        bowl's tint and an accent stripe; losers are greyed. A team that won
+        a tied game on the tiebreaker gets a "TB" badge before its score."""
         top = y - h / 2
         if team is None:
             self.rect(x, top, w, h, "slot empty" + (" champ" if champion else ""))
@@ -433,10 +435,16 @@ class _Svg:
         score_s = _fmt_score(score)
         name_cls = "nm" + state
         base = y + (3.4 if champion else 3)
-        self.text(x + 6, base, seeded_name(team), name_cls,
-                  fit=w - 9 - (6 * len(score_s) + 6 if score_s else 0))
+        score_w = 6 * len(score_s) + 6 if score_s else 0
+        tb_w = 14 if tiebreak and won else 0
+        self.text(x + 6, base, seeded_name(team), name_cls, fit=w - 9 - score_w - tb_w)
         if score_s:
             self.text(x + w - 4, y + 3, score_s, "sc" + (" win" if won else ""), anchor="end")
+        if tb_w:
+            self.tiebreaks += 1
+            bx = x + w - 4 - (6 * len(score_s)) - 15
+            self.rect(bx, y - 4.5, 12, 9, "tb", rx=2)
+            self.text(bx + 6, y + 2.3, "TB", "tbt", anchor="middle")
 
 
 def _trophy(x: float, y: float, s: float = 1.0) -> str:
@@ -470,8 +478,9 @@ def draw_group(svg: _Svg, group: Group, x: float, y: float, col_w: float, gap: f
         for j, g in enumerate(games):
             ya, yb = ys[2 * j], ys[2 * j + 1]
             decided = g.winner is not None
-            svg.team_slot(cx, ya, sw, h, g.a, g.score_a, (g.winner is g.a) if decided else None)
-            svg.team_slot(cx, yb, sw, h, g.b, g.score_b, (g.winner is g.b) if decided else None)
+            tb = decided and g.score_a is not None and g.score_a == g.score_b
+            svg.team_slot(cx, ya, sw, h, g.a, g.score_a, (g.winner is g.a) if decided else None, tiebreak=tb)
+            svg.team_slot(cx, yb, sw, h, g.b, g.score_b, (g.winner is g.b) if decided else None, tiebreak=tb)
             jx = cx + sw + 6
             mid = (ya + yb) / 2
             svg.line(cx + sw, ya, jx, ya)
@@ -548,6 +557,10 @@ def render_bowl_svg(bowl: Bowl, year: int, subtitle: str, banner_uri: str | None
         svg.text(tx + tw - 6, ry + 10.5, f"#{t.rank}", "sd", anchor="end")
     svg.rect(tx, ty, tw, 17 + 16 * 15, "tframe", rx=3)
 
+    if svg.tiebreaks:
+        svg.rect(W - 175, H - 26, 12, 9, "tb", rx=2)
+        svg.text(W - 169, H - 19.2, "TB", "tbt", anchor="middle")
+        svg.text(W - 159, H - 19, "won a tied game on the tiebreaker", "legend")
     svg.text(W, H - 2, "flffl.com", "foot", anchor="end")
     return (f'<svg class="page" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" '
             f'style="--acc:{acc};--soft:{soft}">' + "".join(svg.parts) + "</svg>")
@@ -591,6 +604,9 @@ text { fill: #1b1b1b; }
 .tframe { fill: none; stroke: var(--acc); stroke-width: 0.8; }
 .sd { font-size: 7.5px; fill: #888; }
 .foot { font-size: 7px; fill: #aaa; letter-spacing: 1px; }
+.tb { fill: var(--acc); }
+.tbt { font-size: 6px; font-weight: 800; fill: #fff; letter-spacing: 0.3px; }
+.legend { font-size: 7.5px; fill: #555; }
 """
 
 # Fit any name wider than its slot (data-fit, in px) so it never runs into the
