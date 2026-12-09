@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 from datetime import datetime
 
@@ -62,6 +63,8 @@ def main() -> int:
                     help="last finished playoff week (default: every week before the current one)")
     ap.add_argument("--out", help=f"PDF path (default {config.BRACKETS_DIR}/FLFFL_Brackets_<year>.pdf)")
     ap.add_argument("--headed", action="store_true", help="show the browser")
+    ap.add_argument("--no-copy", action="store_true",
+                    help=f"don't copy the PDF to {config.BRACKETS_COPY_TO}")
     args = ap.parse_args()
 
     os.makedirs(config.BRACKETS_DIR, exist_ok=True)
@@ -151,6 +154,13 @@ def main() -> int:
         else:
             print("flffl.com hasn't posted any playoff pairings yet, so nothing was cross-checked.")
     print(f"\nWrote {out}")
+    if config.BRACKETS_COPY_TO and not args.out and not args.no_copy:
+        dest_dir = os.path.expanduser(config.BRACKETS_COPY_TO)
+        try:
+            dest = shutil.copy2(out, os.path.join(dest_dir, os.path.basename(out)))
+            print(f"Copied to {dest}")
+        except OSError as e:
+            print(f"Couldn't copy the PDF to {dest_dir}: {e}", file=sys.stderr)
     return 3 if problems else 0
 
 
