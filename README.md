@@ -561,7 +561,10 @@ python make_brackets.py --results results.json           # take scores from a ha
 ```
 
 (Use `.venv/bin/python` if the venv isn't activated; see "Usage".) The PDF
-only changes when you run this: nothing runs it on a schedule.
+only changes when you run this: nothing runs it on a schedule. Each run also
+copies the PDF to `~/Downloads` (replacing the old copy); pass `--no-copy` to
+skip that, or set `BRACKETS_COPY_TO` in `flffl_scorer/config.py`. Runs with
+`--out` never copy.
 
 - **Seeds** come from the Rankings (Playoff Seeds) page (`rankings.php`, which
   needs the `.env` login). Each team goes to the bowl in that page's Bowl
