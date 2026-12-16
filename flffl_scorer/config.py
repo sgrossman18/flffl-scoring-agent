@@ -112,3 +112,7 @@ BRACKETS_DIR = "brackets"
 # live run and kept at BANNER_PATH so --snapshot runs can use it too.
 BANNER_URL = f"{FLFFL_BASE_URL}/images/920_banner.jpg"
 BANNER_PATH = "brackets/banner.jpg"
+# After writing the PDF to its usual place, make_brackets.py also copies it
+# here (replacing the old copy). Set to None to turn that off. Runs with
+# --out never copy, so test renders don't overwrite the real one.
+BRACKETS_COPY_TO = "~/Downloads"
